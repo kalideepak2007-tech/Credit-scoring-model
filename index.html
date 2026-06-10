@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Credit Scoring Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  /* ── Reset & base ── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:       #0f1117;
+    --surface:  #1a1d27;
+    --card:     #22263a;
+    --border:   #2e3350;
+    --accent:   #4f8ef7;
+    --green:    #2ecc71;
+    --red:      #e74c3c;
+    --orange:   #e67e22;
+    --text:     #e8eaf0;
+    --muted:    #7b82a0;
+    --radius:   12px;
+  }
+
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+  }
+
+  /* ── Layout ── */
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 18px 32px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  header .logo { font-size: 22px; }
+  header h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.3px; }
+  header p  { font-size: 13px; color: var(--muted); }
+  .status-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--red); margin-left: auto;
+    box-shadow: 0 0 8px var(--red);
+    transition: background 0.3s, box-shadow 0.3s;
+  }
+  .status-dot.online { background: var(--green); box-shadow: 0 0 8px var(--green); }
+
+  nav {
+    display: flex;
+    gap: 4px;
+    padding: 16px 32px 0;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .tab {
+    padding: 10px 20px;
+    border-radius: 8px 8px 0 0;
+    border: none;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 500;
+    background: transparent;
+    color: var(--muted);
+    transition: all 0.2s;
+  }
+  .tab:hover { color: var(--text); background: var(--card); }
+  .tab.active { background: var(--bg); color: var(--accent); border-top: 2px solid var(--accent); }
+
+  main { padding: 28px 32px; max-width: 1300px; margin: 0 auto; }
+
+  .page { display: none; }
+  .page.active { display: block; }
+
+  /* ── Cards ── */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    margin-bottom: 20px;
+  }
+  .card h2 { font-size: 16px; font-weight: 600; margin-bottom: 18px; color: var(--text); }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+
+  /* ── Stat tiles ── */
+  .stat {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    text-align: center;
+  }
+  .stat .val  { font-size: 28px; font-weight: 700; color: var(--accent); }
+  .stat .lbl  { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+  /* ── Buttons ── */
+  .btn {
+    padding: 11px 22px;
+    border: none;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 0.2s, transform 0.1s;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-primary  { background: var(--accent); color: #fff; }
+  .btn-success  { background: var(--green);  color: #fff; }
+  .btn-danger   { background: var(--red);    color: #fff; }
+  .btn:hover:not(:disabled) { opacity: 0.88; }
+
+  /* ── Form ── */
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .form-group { display: flex; flex-direction: column; gap: 6px; }
+  .form-group label { font-size: 12px; color: var(--muted); font-weight: 500; }
+  .form-group input, .form-group select {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    padding: 10px 12px;
+    font-size: 14px;
+    transition: border-color 0.2s;
+    width: 100%;
+  }
+  .form-group input:focus, .form-group select:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  .form-group select option { background: var(--card); }
+
+  /* ── Prediction result ── */
+  #result-box {
+    display: none;
+    margin-top: 20px;
+    padding: 22px 28px;
+    border-radius: var(--radius);
+    border: 2px solid;
+    text-align: center;
+  }
+  #result-box.approved { border-color: var(--green); background: rgba(46,204,113,.08); }
+  #result-box.rejected { border-color: var(--red);   background: rgba(231,76,60,.08); }
+  #result-box .verdict { font-size: 28px; font-weight: 800; margin-bottom: 6px; }
+  #result-box .sub     { font-size: 14px; color: var(--muted); }
+
+  /* ── Model selector pills ── */
+  .model-pills { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+  .pill {
+    padding: 7px 16px;
+    border-radius: 20px;
+    font-size: 13px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .pill.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  /* ── Metrics table ── */
+  .metrics-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .metrics-table th {
+    text-align: left; padding: 10px 14px;
+    font-size: 11px; text-transform: uppercase;
+    color: var(--muted); border-bottom: 1px solid var(--border);
+    font-weight: 600; letter-spacing: 0.6px;
+  }
+  .metrics-table td { padding: 11px 14px; border-bottom: 1px solid var(--border); }
+  .metrics-table tr:last-child td { border-bottom: none; }
+  .metrics-table tr:hover td { background: var(--surface); }
+
+  .badge {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .badge-green  { background: rgba(46,204,113,.15); color: var(--green); }
+  .badge-blue   { background: rgba(79,142,247,.15); color: var(--accent); }
+  .badge-orange { background: rgba(230,126,34,.15);  color: var(--orange); }
+
+  /* ── Progress bars ── */
+  .bar-wrap { background: var(--surface); border-radius: 4px; height: 8px; overflow: hidden; margin-top: 4px; }
+  .bar-fill { height: 100%; border-radius: 4px; transition: width 1s ease; }
+
+  /* ── Confusion matrix ── */
+  .cm-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+    max-width: 280px; margin: 0 auto;
+  }
+  .cm-cell {
+    padding: 18px; text-align: center; border-radius: 8px;
+    font-size: 22px; font-weight: 700;
+  }
+  .cm-cell.tp { background: rgba(46,204,113,.20); color: var(--green); }
+  .cm-cell.fp { background: rgba(231,76,60,.15);  color: var(--red); }
+  .cm-cell.fn { background: rgba(231,76,60,.15);  color: var(--red); }
+  .cm-cell.tn { background: rgba(46,204,113,.20); color: var(--green); }
+  .cm-label { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+  /* ── Toast ── */
+  #toast {
+    position: fixed; bottom: 24px; right: 24px;
+    background: var(--card); border: 1px solid var(--border);
+    padding: 14px 20px; border-radius: 10px;
+    font-size: 14px; display: none;
+    z-index: 999; box-shadow: 0 8px 30px rgba(0,0,0,0.4);
+    animation: slideIn 0.3s ease;
+  }
+  @keyframes slideIn { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+  /* ── Loader ── */
+  .spinner {
+    display: inline-block;
+    width: 16px; height: 16px;
+    border: 2px solid rgba(255,255,255,0.3);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    vertical-align: middle; margin-right: 8px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  canvas { max-height: 280px; }
+  .section-title { font-size: 13px; color: var(--muted); margin-bottom: 12px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.5px; }
+  .tip { font-size: 12px; color: var(--muted); margin-top: 10px; }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <span class="logo">💳</span>
+  <div>
+    <h1>Credit Scoring Dashboard</h1>
+    <p>Logistic Regression · Decision Tree · Random Forest</p>
+  </div>
+  <div id="status-dot" class="status-dot" title="API status"></div>
+</header>
+
+<!-- TABS -->
+<nav>
+  <button class="tab active" onclick="switchTab('overview')">Overview</button>
+  <button class="tab" onclick="switchTab('metrics')">Model Metrics</button>
+  <button class="tab" onclick="switchTab('predict')">Predict</button>
+</nav>
+
+<main>
+
+  <!-- ═══ OVERVIEW TAB ═══ -->
+  <div id="tab-overview" class="page active">
+    <div class="card">
+      <h2>Train All Models</h2>
+      <p style="font-size:13px;color:var(--muted);margin-bottom:16px;">
+        Click below to generate the synthetic dataset, engineer features, and train
+        Logistic Regression, Decision Tree, and Random Forest models.
+      </p>
+      <button class="btn btn-primary" id="train-btn" onclick="trainModels()">Train Models</button>
+      <p class="tip" id="train-status">Models not trained yet.</p>
+    </div>
+
+    <div id="stats-row" class="grid-4" style="display:none">
+      <div class="stat"><div class="val" id="s-total">—</div><div class="lbl">Total Samples</div></div>
+      <div class="stat"><div class="val" id="s-good">—</div><div class="lbl">Good Credit</div></div>
+      <div class="stat"><div class="val" id="s-bad">—</div><div class="lbl">Bad Credit</div></div>
+      <div class="stat"><div class="val" id="s-features">15</div><div class="lbl">Features</div></div>
+    </div>
+
+    <div id="charts-row" class="grid-2" style="display:none">
+      <div class="card">
+        <h2>ROC-AUC by Model</h2>
+        <canvas id="auc-chart"></canvas>
+      </div>
+      <div class="card">
+        <h2>Metric Comparison</h2>
+        <canvas id="metrics-chart"></canvas>
+      </div>
+    </div>
+
+    <div id="feature-row" class="card" style="display:none">
+      <h2>Random Forest — Feature Importances</h2>
+      <canvas id="fi-chart"></canvas>
+    </div>
+  </div>
+
+  <!-- ═══ METRICS TAB ═══ -->
+  <div id="tab-metrics" class="page">
+    <div class="card">
+      <h2>Select Model</h2>
+      <div class="model-pills">
+        <div class="pill active" onclick="selectModel('Logistic Regression', this)">Logistic Regression</div>
+        <div class="pill" onclick="selectModel('Decision Tree', this)">Decision Tree</div>
+        <div class="pill" onclick="selectModel('Random Forest', this)">Random Forest</div>
+      </div>
+      <p class="tip" id="metrics-empty">Train models first in the Overview tab.</p>
+
+      <div id="metrics-detail" style="display:none">
+        <div class="grid-4" id="mini-stats" style="margin-bottom:20px"></div>
+
+        <div class="grid-2">
+          <div>
+            <p class="section-title">Performance Metrics</p>
+            <table class="metrics-table" id="perf-table"></table>
+          </div>
+          <div>
+            <p class="section-title">Confusion Matrix</p>
+            <div class="cm-grid" id="cm-grid"></div>
+            <p class="tip" style="text-align:center;margin-top:10px">
+              TP = True Positive · TN = True Negative · FP = False Positive · FN = False Negative
+            </p>
+          </div>
+        </div>
+
+        <div style="margin-top:24px">
+          <p class="section-title">ROC Curve</p>
+          <canvas id="roc-chart" style="max-height:240px"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ PREDICT TAB ═══ -->
+  <div id="tab-predict" class="page">
+    <div class="card">
+      <h2>Applicant Details</h2>
+      <p style="font-size:13px;color:var(--muted);margin-bottom:20px;">
+        Fill in the applicant's financial profile to get a credit decision.
+      </p>
+
+      <div style="margin-bottom:18px">
+        <p class="section-title">Choose Model</p>
+        <div class="model-pills" id="pred-pills">
+          <div class="pill active" onclick="selectPredModel('Logistic Regression', this)">Logistic Regression</div>
+          <div class="pill" onclick="selectPredModel('Decision Tree', this)">Decision Tree</div>
+          <div class="pill active-pred" onclick="selectPredModel('Random Forest', this)">Random Forest</div>
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Age</label>
+          <input type="number" id="f-age" placeholder="e.g. 35" min="18" max="80" value="35"/>
+        </div>
+        <div class="form-group">
+          <label>Annual Income ($)</label>
+          <input type="number" id="f-income" placeholder="e.g. 60000" value="60000"/>
+        </div>
+        <div class="form-group">
+          <label>Loan Amount ($)</label>
+          <input type="number" id="f-loan" placeholder="e.g. 20000" value="20000"/>
+        </div>
+        <div class="form-group">
+          <label>Debt-to-Income Ratio (0–1)</label>
+          <input type="number" id="f-dti" placeholder="e.g. 0.30" step="0.01" min="0" max="1" value="0.30"/>
+        </div>
+        <div class="form-group">
+          <label>Payment History (% on-time, 0–100)</label>
+          <input type="number" id="f-payment" placeholder="e.g. 80" min="0" max="100" value="80"/>
+        </div>
+        <div class="form-group">
+          <label>Credit Utilization (0–1)</label>
+          <input type="number" id="f-util" placeholder="e.g. 0.40" step="0.01" min="0" max="1" value="0.40"/>
+        </div>
+        <div class="form-group">
+          <label>Number of Credit Lines</label>
+          <input type="number" id="f-lines" placeholder="e.g. 5" min="0" value="5"/>
+        </div>
+        <div class="form-group">
+          <label>Number of Late Payments</label>
+          <input type="number" id="f-late" placeholder="e.g. 1" min="0" value="1"/>
+        </div>
+        <div class="form-group">
+          <label>Employment Years</label>
+          <input type="number" id="f-emp" placeholder="e.g. 8" min="0" value="8"/>
+        </div>
+        <div class="form-group">
+          <label>Loan Purpose</label>
+          <select id="f-purpose">
+            <option value="home">Home</option>
+            <option value="car" selected>Car</option>
+            <option value="education">Education</option>
+            <option value="personal">Personal</option>
+            <option value="business">Business</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="margin-top:20px;display:flex;gap:10px;flex-wrap:wrap">
+        <button class="btn btn-primary" onclick="runPrediction()">Get Credit Decision</button>
+        <button class="btn" style="background:var(--surface);border:1px solid var(--border)" onclick="loadDemo('good')">Load Good Profile</button>
+        <button class="btn" style="background:var(--surface);border:1px solid var(--border)" onclick="loadDemo('bad')">Load Bad Profile</button>
+      </div>
+
+      <div id="result-box">
+        <div class="verdict" id="result-verdict"></div>
+        <div class="sub" id="result-sub"></div>
+        <div style="margin-top:14px;display:flex;gap:20px;justify-content:center;flex-wrap:wrap" id="result-meta"></div>
+      </div>
+    </div>
+
+    <div class="card" id="history-card" style="display:none">
+      <h2>Recent Predictions</h2>
+      <table class="metrics-table" id="history-table">
+        <thead><tr>
+          <th>#</th><th>Model</th><th>Income</th><th>Purpose</th>
+          <th>Probability</th><th>Risk</th><th>Decision</th>
+        </tr></thead>
+        <tbody id="history-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+</main>
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+<script>
+// ─────────────────────────────────────────────
+// STATE
+// ─────────────────────────────────────────────
+const API = 'http://127.0.0.1:5000';
+let allResults     = null;
+let selectedModel  = 'Logistic Regression';
+let selectedPModel = 'Logistic Regression';
+let predHistory    = [];
+let chartAUC, chartMetrics, chartFI, chartROC;
+
+// ─────────────────────────────────────────────
+// TABS
+// ─────────────────────────────────────────────
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach((t, i) => {
+    const tabs = ['overview','metrics','predict'];
+    t.classList.toggle('active', tabs[i] === name);
+  });
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById(`tab-${name}`).classList.add('active');
+  if (name === 'metrics' && allResults) renderMetricsTab(selectedModel);
+}
+
+// ─────────────────────────────────────────────
+// TOAST
+// ─────────────────────────────────────────────
+function toast(msg, color = '#4f8ef7') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.borderLeft = `4px solid ${color}`;
+  t.style.display = 'block';
+  setTimeout(() => t.style.display = 'none', 3000);
+}
+
+// ─────────────────────────────────────────────
+// API STATUS CHECK
+// ─────────────────────────────────────────────
+async function checkAPI() {
+  try {
+    const r = await fetch(`${API}/`);
+    if (r.ok) document.getElementById('status-dot').classList.add('online');
+  } catch (_) {}
+}
+checkAPI();
+
+// ─────────────────────────────────────────────
+// TRAIN
+// ─────────────────────────────────────────────
+async function trainModels() {
+  const btn = document.getElementById('train-btn');
+  const st  = document.getElementById('train-status');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>Training models…';
+  st.textContent = 'Generating dataset and training 3 models… this takes ~15s';
+
+  try {
+    const r    = await fetch(`${API}/api/train`, { method: 'POST' });
+    const data = await r.json();
+    if (!data.success) throw new Error(data.error);
+
+    // Fetch full results
+    const r2   = await fetch(`${API}/api/results`);
+    const res2 = await r2.json();
+    allResults = res2.results;
+
+    const ds = res2.dataset;
+    document.getElementById('s-total').textContent    = ds.total_samples.toLocaleString();
+    document.getElementById('s-good').textContent     = ds.good_credit.toLocaleString();
+    document.getElementById('s-bad').textContent      = ds.bad_credit.toLocaleString();
+    document.getElementById('stats-row').style.display = 'grid';
+    document.getElementById('charts-row').style.display = 'grid';
+    document.getElementById('feature-row').style.display = 'block';
+
+    renderOverviewCharts();
+    document.getElementById('status-dot').classList.add('online');
+    btn.innerHTML = 'Re-Train Models';
+    st.textContent = 'All 3 models trained successfully.';
+    st.style.color = 'var(--green)';
+    toast('Models trained!', 'var(--green)');
+  } catch (err) {
+    btn.innerHTML = 'Train Models';
+    st.textContent = 'Error: ' + err.message;
+    toast('Training failed: ' + err.message, 'var(--red)');
+  }
+  btn.disabled = false;
+}
+
+// ─────────────────────────────────────────────
+// OVERVIEW CHARTS
+// ─────────────────────────────────────────────
+function renderOverviewCharts() {
+  const models  = ['Logistic Regression','Decision Tree','Random Forest'];
+  const colors  = ['#4f8ef7','#e67e22','#2ecc71'];
+  const metrics = ['accuracy','precision','recall','f1','roc_auc'];
+  const labels  = ['Accuracy','Precision','Recall','F1','ROC-AUC'];
+
+  // AUC bar chart
+  if (chartAUC) chartAUC.destroy();
+  chartAUC = new Chart(document.getElementById('auc-chart'), {
+    type: 'bar',
+    data: {
+      labels: models,
+      datasets: [{
+        label: 'ROC-AUC',
+        data: models.map(m => allResults[m].roc_auc),
+        backgroundColor: colors,
+        borderRadius: 6,
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { min: 0.5, max: 1, grid: { color: '#2e3350' }, ticks: { color: '#7b82a0' } },
+        x: { grid: { display: false }, ticks: { color: '#7b82a0' } }
+      }
+    }
+  });
+
+  // Metric grouped bar chart
+  if (chartMetrics) chartMetrics.destroy();
+  chartMetrics = new Chart(document.getElementById('metrics-chart'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: models.map((m, i) => ({
+        label: m,
+        data: metrics.map(k => allResults[m][k]),
+        backgroundColor: colors[i] + 'cc',
+        borderColor: colors[i],
+        borderWidth: 1,
+        borderRadius: 4,
+      }))
+    },
+    options: {
+      responsive: true,
+      scales: {
+        y: { min: 0, max: 1, grid: { color: '#2e3350' }, ticks: { color: '#7b82a0' } },
+        x: { grid: { display: false }, ticks: { color: '#7b82a0' } }
+      },
+      plugins: { legend: { labels: { color: '#e8eaf0', boxWidth: 12 } } }
+    }
+  });
+
+  // Feature importance
+  const fi = allResults.feature_importance;
+  const sorted = Object.entries(fi).sort((a,b) => b[1]-a[1]);
+  if (chartFI) chartFI.destroy();
+  chartFI = new Chart(document.getElementById('fi-chart'), {
+    type: 'bar',
+    data: {
+      labels: sorted.map(x => x[0]),
+      datasets: [{
+        label: 'Importance',
+        data: sorted.map(x => x[1]),
+        backgroundColor: '#2ecc71aa',
+        borderColor: '#2ecc71',
+        borderWidth: 1,
+        borderRadius: 4,
+      }]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { color: '#2e3350' }, ticks: { color: '#7b82a0' } },
+        y: { grid: { display: false }, ticks: { color: '#e8eaf0', font: { size: 11 } } }
+      }
+    }
+  });
+}
+
+// ─────────────────────────────────────────────
+// METRICS TAB
+// ─────────────────────────────────────────────
+function selectModel(name, el) {
+  document.querySelectorAll('#tab-metrics .pill').forEach(p => p.classList.remove('active'));
+  el.classList.add('active');
+  selectedModel = name;
+  if (allResults) renderMetricsTab(name);
+}
+
+function renderMetricsTab(name) {
+  if (!allResults) return;
+  document.getElementById('metrics-empty').style.display   = 'none';
+  document.getElementById('metrics-detail').style.display = 'block';
+
+  const r = allResults[name];
+
+  // Mini stat tiles
+  const mini = [
+    { val: r.accuracy,   lbl: 'Accuracy'  },
+    { val: r.precision,  lbl: 'Precision' },
+    { val: r.recall,     lbl: 'Recall'    },
+    { val: r.roc_auc,    lbl: 'ROC-AUC'  },
+  ];
+  document.getElementById('mini-stats').innerHTML = mini.map(s =>
+    `<div class="stat"><div class="val">${(s.val*100).toFixed(1)}%</div><div class="lbl">${s.lbl}</div></div>`
+  ).join('');
+
+  // Performance table
+  const rows = [
+    ['Accuracy',      r.accuracy,      'badge-blue'],
+    ['Precision',     r.precision,     'badge-blue'],
+    ['Recall',        r.recall,        'badge-blue'],
+    ['F1-Score',      r.f1,            'badge-green'],
+    ['ROC-AUC',       r.roc_auc,       'badge-green'],
+    ['CV AUC (mean)', r.cv_auc_mean,   'badge-orange'],
+    ['CV AUC (std)',  r.cv_auc_std,    'badge-orange'],
+  ];
+  document.getElementById('perf-table').innerHTML = `
+    <thead><tr><th>Metric</th><th>Value</th><th>Score</th></tr></thead>
+    <tbody>${rows.map(([lbl, val, badge]) => `
+      <tr>
+        <td>${lbl}</td>
+        <td><span class="badge ${badge}">${val.toFixed(4)}</span></td>
+        <td>
+          <div class="bar-wrap">
+            <div class="bar-fill" style="width:${(val*100).toFixed(1)}%;background:${badge==='badge-green'?'var(--green)':badge==='badge-blue'?'var(--accent)':'var(--orange)'}"></div>
+          </div>
+        </td>
+      </tr>`).join('')}
+    </tbody>`;
+
+  // Confusion matrix
+  const [[tn,fp],[fn,tp]] = r.confusion_matrix;
+  document.getElementById('cm-grid').innerHTML = `
+    <div class="cm-cell tp">${tp}<div class="cm-label">TP</div></div>
+    <div class="cm-cell fp">${fp}<div class="cm-label">FP</div></div>
+    <div class="cm-cell fn">${fn}<div class="cm-label">FN</div></div>
+    <div class="cm-cell tn">${tn}<div class="cm-label">TN</div></div>`;
+
+  // ROC curve
+  if (chartROC) chartROC.destroy();
+  chartROC = new Chart(document.getElementById('roc-chart'), {
+    type: 'line',
+    data: {
+      labels: r.roc_curve.fpr,
+      datasets: [
+        {
+          label: `ROC (AUC = ${r.roc_auc})`,
+          data: r.roc_curve.tpr,
+          borderColor: '#4f8ef7',
+          backgroundColor: 'rgba(79,142,247,0.12)',
+          fill: true,
+          pointRadius: 0,
+          tension: 0.3,
+        },
+        {
+          label: 'Random',
+          data: r.roc_curve.fpr,
+          borderColor: '#7b82a0',
+          borderDash: [6,4],
+          pointRadius: 0,
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      scales: {
+        x: { title: { display: true, text: 'FPR', color: '#7b82a0' }, grid: { color: '#2e3350' }, ticks: { color: '#7b82a0' } },
+        y: { title: { display: true, text: 'TPR', color: '#7b82a0' }, grid: { color: '#2e3350' }, ticks: { color: '#7b82a0' } }
+      },
+      plugins: { legend: { labels: { color: '#e8eaf0' } } }
+    }
+  });
+}
+
+// ─────────────────────────────────────────────
+// PREDICT
+// ─────────────────────────────────────────────
+function selectPredModel(name, el) {
+  document.querySelectorAll('#pred-pills .pill').forEach(p => p.classList.remove('active'));
+  el.classList.add('active');
+  selectedPModel = name;
+}
+
+// First pill is active by default → fix it
+document.addEventListener('DOMContentLoaded', () => {
+  const pills = document.querySelectorAll('#pred-pills .pill');
+  pills.forEach((p, i) => p.classList.toggle('active', i === 0));
+  selectedPModel = 'Logistic Regression';
+});
+
+function loadDemo(type) {
+  const profiles = {
+    good: { age:55, income:120000, loan:30000, dti:0.12, pay:95, util:0.15, lines:8, late:0, emp:20, purpose:'home' },
+    bad:  { age:28, income:35000,  loan:20000, dti:0.65, pay:50, util:0.85, lines:2, late:7, emp:1,  purpose:'personal' },
+  };
+  const p = profiles[type];
+  document.getElementById('f-age').value     = p.age;
+  document.getElementById('f-income').value  = p.income;
+  document.getElementById('f-loan').value    = p.loan;
+  document.getElementById('f-dti').value     = p.dti;
+  document.getElementById('f-payment').value = p.pay;
+  document.getElementById('f-util').value    = p.util;
+  document.getElementById('f-lines').value   = p.lines;
+  document.getElementById('f-late').value    = p.late;
+  document.getElementById('f-emp').value     = p.emp;
+  document.getElementById('f-purpose').value = p.purpose;
+  document.getElementById('result-box').style.display = 'none';
+}
+
+async function runPrediction() {
+  if (!allResults) { toast('Train models first!', 'var(--orange)'); return; }
+
+  const payload = {
+    age:                parseInt(document.getElementById('f-age').value)     || 0,
+    income:             parseInt(document.getElementById('f-income').value)  || 0,
+    loan_amount:        parseInt(document.getElementById('f-loan').value)    || 0,
+    debt_to_income:     parseFloat(document.getElementById('f-dti').value)   || 0,
+    payment_history:    parseInt(document.getElementById('f-payment').value) || 0,
+    credit_utilization: parseFloat(document.getElementById('f-util').value)  || 0,
+    num_credit_lines:   parseInt(document.getElementById('f-lines').value)   || 0,
+    num_late_payments:  parseInt(document.getElementById('f-late').value)    || 0,
+    employment_years:   parseInt(document.getElementById('f-emp').value)     || 0,
+    loan_purpose:       document.getElementById('f-purpose').value,
+    model:              selectedPModel,
+  };
+
+  try {
+    const r    = await fetch(`${API}/api/predict`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await r.json();
+    if (!data.success) throw new Error(data.error);
+
+    const box     = document.getElementById('result-box');
+    const verdict = document.getElementById('result-verdict');
+    const sub     = document.getElementById('result-sub');
+    const meta    = document.getElementById('result-meta');
+
+    const approved = data.decision === 'APPROVED';
+    box.className  = approved ? 'approved' : 'rejected';
+    verdict.style.color = approved ? 'var(--green)' : 'var(--red)';
+    verdict.textContent = approved ? '✅ APPROVED' : '❌ REJECTED';
+    sub.textContent     = `Credit probability: ${(data.probability * 100).toFixed(1)}%`;
+    meta.innerHTML = `
+      <span class="badge ${approved ? 'badge-green' : 'badge-orange'}">${data.risk_tier}</span>
+      <span class="badge badge-blue">Model: ${data.model_used}</span>
+      <span class="badge badge-blue">Prob: ${data.probability}</span>
+    `;
+    box.style.display = 'block';
+
+    // History
+    predHistory.unshift({ ...payload, ...data, idx: predHistory.length + 1 });
+    if (predHistory.length > 10) predHistory.pop();
+    renderHistory();
+    toast(data.decision, approved ? 'var(--green)' : 'var(--red)');
+  } catch (err) {
+    toast('Error: ' + err.message, 'var(--red)');
+  }
+}
+
+function renderHistory() {
+  document.getElementById('history-card').style.display = 'block';
+  const tbody = document.getElementById('history-body');
+  tbody.innerHTML = predHistory.map(p => {
+    const approved = p.decision === 'APPROVED';
+    return `<tr>
+      <td>${p.idx}</td>
+      <td><span class="badge badge-blue" style="font-size:10px">${p.model_used}</span></td>
+      <td>$${Number(p.income).toLocaleString()}</td>
+      <td>${p.loan_purpose}</td>
+      <td>${(p.probability * 100).toFixed(1)}%</td>
+      <td><span class="badge ${approved ? 'badge-green' : 'badge-orange'}">${p.risk_tier}</span></td>
+      <td><span class="badge ${approved ? 'badge-green' : 'badge-orange'}">${p.decision}</span></td>
+    </tr>`;
+  }).join('');
+}
+</script>
+</body>
+</html>
